@@ -1,0 +1,146 @@
+var channelService = require( "./ChannelService");
+var videoService = require("../services/VideoService");
+var Match = require("../models/matches");
+var ObjectId = require('mongodb').ObjectId;
+var moment = require('moment');
+require('dotenv').config();
+
+function postMatches (matches, channelId){
+    var matches = matches.map(match =>{
+      try {
+        // Normalize player1 and player2 to arrays
+        // Some handlers pass arrays (2XKO), others pass objects (GGST, SF6, etc.)
+        var team1Players = Array.isArray(match.player1) ? match.player1 : (match.player1 ? [match.player1] : []);
+        var team2Players = Array.isArray(match.player2) ? match.player2 : (match.player2 ? [match.player2] : []);
+        
+        // Filter out null/undefined players and players without IDs
+        team1Players = team1Players.filter(player => player && player.id);
+        team2Players = team2Players.filter(player => player && player.id);
+        
+        if (team1Players.length === 0 || team2Players.length === 0) {
+          return null; // Will be filtered out later
+        }
+        
+        var matchDoc = new Match({
+          VideoUrl: match.videoUrl,
+          GameId: match.gameId,
+          Team1Players: team1Players.map((player, index) =>{
+            try {
+              // Handle both characterId (singular) and characterIds (plural)
+              var characterId = player.characterId || player.characterIds;
+              // Ensure characterIds is always an array
+              var characterIds = Array.isArray(characterId) ? characterId : (characterId ? [characterId] : []);
+              
+              // Filter out null/undefined character IDs
+              characterIds = characterIds.filter(id => id != null);
+              
+              return {
+                Slot:index + 1,
+                Id: ObjectId(player.id),
+                CharacterIds: characterIds.map((id)=> {return ObjectId(id)}),
+              }
+            } catch (error) {
+              console.error('Error processing team1 player:', error, player);
+              return null;
+            }
+          }).filter(p => p !== null), // Remove any null entries
+          Team2Players: team2Players.map((player, index) =>{
+            try {
+              // Handle both characterId (singular) and characterIds (plural)
+              var characterId = player.characterId || player.characterIds;
+              // Ensure characterIds is always an array
+              var characterIds = Array.isArray(characterId) ? characterId : (characterId ? [characterId] : []);
+              
+              // Filter out null/undefined character IDs
+              characterIds = characterIds.filter(id => id != null);
+              
+              return {
+                Slot:index + 1,
+                Id: ObjectId(player.id),
+                CharacterIds: characterIds.map((id)=> {return ObjectId(id)}),
+              }
+            } catch (error) {
+              console.error('Error processing team2 player:', error, player);
+              return null;
+            }
+          }).filter(p => p !== null), // Remove any null entries
+          SubmittedBy: ObjectId(process.env.ADMIN_USER_ID || '6314df6cc141db206893b6a7'),
+          UpdatedBy: ObjectId(process.env.ADMIN_USER_ID || '6314df6cc141db206893b6a7'),
+        });
+        
+        // Store publishedAt on the match document so it can be passed to VideoService
+        if (match.publishedAt) {
+          matchDoc.publishedAt = match.publishedAt;
+        }
+        
+        return matchDoc;
+      } catch (error) {
+        console.error('Error processing match:', error, match);
+        return null;
+      }
+    }).filter(match => match !== null) // Remove any null matches
+  
+    
+    matches = matches.filter(match => {
+      try {
+        // Check if teams have players and valid data
+        if (!match || !match.Team1Players || match.Team1Players.length === 0 || 
+            !match.Team2Players || match.Team2Players.length === 0) {
+          return false;
+        }
+        
+        // Check if first players in each team have valid IDs and character IDs
+        var team1Player = match.Team1Players[0];
+        var team2Player = match.Team2Players[0];
+        
+        if (!team1Player || !team2Player) {
+          return false;
+        }
+        
+        var hasIds = team1Player.Id && team2Player.Id;
+        var hasCharacterIds = team1Player.CharacterIds && team1Player.CharacterIds.length > 0 && 
+                             team2Player.CharacterIds && team2Player.CharacterIds.length > 0;
+        return hasIds && hasCharacterIds;
+      } catch (error) {
+        console.error('Error filtering match:', error);
+        return false;
+      }
+    })
+    
+    if (matches.length === 0) {
+      console.log('No valid matches to save after filtering');
+      return;
+    }
+    
+    console.log(`✓ Processing ${matches.length} valid matches for channel ${channelId}`);
+    matches.sort((a, b) => moment(a.UpdatedBy).diff(moment(b.UpdatedBy)));
+    
+    sendMatches(matches).then( ()=>{
+        return videoService.postVideos(matches, channelId);
+      }).then( ()=>{
+        if (matches.length > 0 && matches[matches.length-1].VideoUrl) {
+          return channelService.updateChannel(matches[matches.length-1].VideoUrl, channelId);
+        }
+      }).then(() => {
+        console.log('Done...app')
+      }).catch((error) => {
+        console.error('Error saving matches/videos:', error);
+      })
+  }
+
+  function sendMatches(matches){
+    console.log(`✓ Saving ${matches.length} matches to database...`)
+    return new Promise((resolve, reject) => {
+      Match.insertMany(matches, function(error){
+        if (error) {
+          console.error('Error inserting matches:', error)
+          reject(error); 
+        } else {
+          console.log(`✓ Successfully saved ${matches.length} matches`);
+          resolve();
+        }
+      }); 
+    });
+  }
+
+  module.exports = { postMatches, sendMatches };
