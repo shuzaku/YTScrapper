@@ -95,6 +95,20 @@ var mongoGameId = process.env.T8_GAME_ID;
         }
     }
 
+    // Clean player name by removing team names (e.g., "team |") and region emojis
+    function cleanPlayerName(name) {
+        if (!name) return name;
+        // Remove team name (everything before and including "|")
+        var cleaned = name;
+        var pipeIndex = cleaned.indexOf('|');
+        if (pipeIndex !== -1) {
+            cleaned = cleaned.substring(pipeIndex + 1);
+        }
+        // Remove region emojis/flags (Unicode flag emojis are pairs of regional indicator symbols)
+        cleaned = cleaned.replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, ''); // Flag emojis
+        return cleaned.trim();
+    }
+
     function getPlayer1Id(title) {
         console.log('getting player 1')
         return new Promise((resolve, reject) => {
@@ -107,6 +121,7 @@ var mongoGameId = process.env.T8_GAME_ID;
             var start = title.indexOf('▰ ') + 2;
             var end = title.indexOf('(') - 1;
             var player1Name = title.slice(start,end);
+            player1Name = cleanPlayerName(player1Name);
             if(player1Name && player1Name.trim().length > 0){
                 playerService.getPlayerIdByName(player1Name.trim())
                     .then(id => {
@@ -129,6 +144,7 @@ var mongoGameId = process.env.T8_GAME_ID;
             var start =  1;
             var end = (title.indexOf('(')) - 1;
             var player2Name = title.slice(start,end);
+            player2Name = cleanPlayerName(player2Name);
             if(player2Name && player2Name.trim().length > 0){
                 playerService.getPlayerIdByName(player2Name.trim())
                     .then(id => {

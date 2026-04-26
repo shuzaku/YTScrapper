@@ -91,6 +91,19 @@ function mapCharacterNameToId(name) {
     characterId = '69385578a185be00027b0063';
   }
 
+    // Big
+    if (nameLower.includes('geese') || nameLower.includes('nightmare')) {
+      characterId = '69a07c995c5cb200021d6e6d';
+    }
+
+    if (nameLower.includes('blue') || nameLower.includes('mary')) {
+      characterId = '69c61950102b070002beacbf';
+    }
+
+    if (nameLower.includes('wolfgang') || nameLower.includes('krauser')) {
+      characterId = '69edaa33a58bcc0293336c35';
+    }
+
   return characterId;
 }
 

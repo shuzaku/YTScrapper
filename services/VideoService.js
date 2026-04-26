@@ -1,37 +1,45 @@
 var Video = require("../models/videos")
 var moment = require('moment');
 
-function postVideos(matches, channelId){
-  console.log(`saving videos `)
-  return new Promise((resolve, reject) => {
-    var videos = matches.map(match => {
-      var video = {
-        Url: match.VideoUrl,
-        ContentType: "Match",
-        VideoType: "youtube",
-        GameId:  match.GameId,
-        ContentCreatorId: channelId
-      };
-      
-      // Include publishedAt if available (from YouTube API)
-      if (match.publishedAt) {
-        // Handle both moment objects and Date objects
-        video.PublishedAt = moment.isMoment(match.publishedAt) 
-          ? match.publishedAt.toDate() 
-          : match.publishedAt;
-      }
-      
-      return video;
-    })
-
-    Video.insertMany(videos, function(error,){
-      if (error) {
-        console.log(error);
-        reject();
-      }
-      resolve();
-    })    
-  });
+async function videoUrlExists(youtubeVideoId) {
+  const existing = await Video.findOne({ Url: youtubeVideoId }).lean();
+  return existing !== null;
 }
 
-module.exports = { postVideos };
+async function filterOutExistingUrls(videoIds) {
+  const existingDocs = await Video.find({ Url: { $in: videoIds } }, { Url: 1 }).lean();
+  const existingSet = new Set(existingDocs.map(doc => doc.Url));
+  return videoIds.filter(id => !existingSet.has(id));
+}
+
+async function postVideos(matches, channelId){
+  console.log(`saving videos`)
+
+  const videos = matches.map(match => {
+    const video = {
+      Url: match.VideoUrl,
+      ContentType: "Match",
+      VideoType: "youtube",
+      GameId:  match.GameId,
+      ContentCreatorId: channelId
+    };
+    
+    if (match.publishedAt) {
+      video.PublishedAt = moment.isMoment(match.publishedAt) 
+        ? match.publishedAt.toDate() 
+        : match.publishedAt;
+    }
+    
+    return video;
+  });
+
+  if (videos.length === 0) {
+    console.log('No videos to save.');
+    return;
+  }
+
+  console.log(`Saving ${videos.length} new video(s).`);
+  await Video.insertMany(videos);
+}
+
+module.exports = { postVideos, videoUrlExists, filterOutExistingUrls };

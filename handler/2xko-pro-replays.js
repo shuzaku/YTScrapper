@@ -114,6 +114,20 @@ var mongoGameId = process.env["2XKO_GAME_ID"];
         return characterIds;
     }
 
+        // Clean player name by removing team names (e.g., "team |") and region emojis
+        function cleanPlayerName(name) {
+            if (!name) return name;
+            // Remove team name (everything before and including "|")
+            var cleaned = name;
+            var pipeIndex = cleaned.indexOf('|');
+            if (pipeIndex !== -1) {
+                cleaned = cleaned.substring(pipeIndex + 1);
+            }
+            // Remove region emojis/flags (Unicode flag emojis are pairs of regional indicator symbols)
+            cleaned = cleaned.replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, ''); // Flag emojis
+            return cleaned.trim();
+        }
+
         function getTeam1(title){
             return new Promise((resolve, reject) => {
                 var start = title.indexOf('▰') !== -1 ? title.indexOf('▰') + 1 : 0;
@@ -122,8 +136,16 @@ var mongoGameId = process.env["2XKO_GAME_ID"];
                 var team1 = [];
                 var team1Player2Name = null;
 
+                // Clean the full name first (remove team names and emojis from the whole string)
+                team1Player1Name = cleanPlayerName(team1Player1Name);
                 
-                if(team1Player1Name.includes('-')){
+                // Handle multiple players separated by " - " (e.g., "riot polkadot - bobateamo")
+                if(team1Player1Name.includes(' - ')){
+                    var parts = team1Player1Name.split(' - ');
+                    team1Player1Name = parts[0].trim();
+                    team1Player2Name = parts[1].trim();
+                } else if(team1Player1Name.includes('-')){
+                    // Fallback for single dash (no spaces)
                     team1Player2Name = team1Player1Name.split('-')[1].trim();
                     team1Player1Name = team1Player1Name.split('-')[0].trim();
                 }
@@ -165,7 +187,16 @@ var mongoGameId = process.env["2XKO_GAME_ID"];
                 var team2 = [];
                 var team2Player2Name = null;
 
-                if(team2Player1Name.includes('-')){
+                // Clean the full name first (remove team names and emojis from the whole string)
+                team2Player1Name = cleanPlayerName(team2Player1Name);
+                
+                // Handle multiple players separated by " - " (e.g., "levishoto - dizzymx")
+                if(team2Player1Name.includes(' - ')){
+                    var parts = team2Player1Name.split(' - ');
+                    team2Player1Name = parts[0].trim();
+                    team2Player2Name = parts[1].trim();
+                } else if(team2Player1Name.includes('-')){
+                    // Fallback for single dash (no spaces)
                     team2Player2Name = team2Player1Name.split('-')[1].trim();
                     team2Player1Name = team2Player1Name.split('-')[0].trim();
                 }

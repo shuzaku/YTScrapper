@@ -5,7 +5,7 @@ var ObjectId = require('mongodb').ObjectId;
 var moment = require('moment');
 require('dotenv').config();
 
-function postMatches (matches, channelId){
+async function postMatches (matches, channelId){
     var matches = matches.map(match =>{
       try {
         // Normalize player1 and player2 to arrays
@@ -79,9 +79,19 @@ function postMatches (matches, channelId){
         return null;
       }
     }).filter(match => match !== null) // Remove any null matches
-  
-    
-    matches = matches.filter(match => {
+
+  // Check 2: filter out videos whose URL already exists in the Videos collection
+  const candidateUrls = matches.map(m => m.VideoUrl).filter(Boolean);
+  const newUrls = await videoService.filterOutExistingUrls(candidateUrls);
+  const newUrlSet = new Set(newUrls);
+  const beforeDedup = matches.length;
+  matches = matches.filter(m => newUrlSet.has(m.VideoUrl));
+  const skipped = beforeDedup - matches.length;
+  if (skipped > 0) {
+    console.log(`Skipping ${skipped} match(es) — video URL already exists in the Videos collection.`);
+  }
+
+  matches = matches.filter(match => {
       try {
         // Check if teams have players and valid data
         if (!match || !match.Team1Players || match.Team1Players.length === 0 || 

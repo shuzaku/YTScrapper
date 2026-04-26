@@ -2,7 +2,7 @@ var Video = require("../models/videos");
 var ObjectId = require('mongodb').ObjectId;
 
 // Add new Video
-function addVideo(req, res) {
+async function addVideo(req, res) {
   if(!req.query.bulk){
     var Url = req.body.Url;
     var ContentType = req.body.ContentType
@@ -20,40 +20,38 @@ function addVideo(req, res) {
     }): null;
     var Tags = req.body.Tags;
 
-    var isDuplicate = Video.find({ "Url" : Url}).limit(1).size();
-  
-    // if(isDuplicate){
-    //   res.send({
-    //     success: true,
-    //     err: 'Video already exist',
-    //   });  
-    // }
-    // else {
-      var new_video = new Video({
-        Url: Url,
-        ContentType: ContentType,
-        VideoType: VideoType,
-        StartTime: StartTime,
-        EndTime: EndTime,
-        GameId: GameId,
-        Tags: Tags,
-        Combos: Combos
-      })
+    const existing = await Video.findOne({ Url }).lean();
+    if (existing) {
+      return res.status(409).send({
+        success: false,
+        err: 'Video already exists',
+      });
+    }
 
-      if(ContentCreatorId) {
-        new_video.ContentCreatorId = ContentCreatorId;
+    var new_video = new Video({
+      Url: Url,
+      ContentType: ContentType,
+      VideoType: VideoType,
+      StartTime: StartTime,
+      EndTime: EndTime,
+      GameId: GameId,
+      Tags: Tags,
+      Combos: Combos
+    })
+
+    if(ContentCreatorId) {
+      new_video.ContentCreatorId = ContentCreatorId;
+    }
+    
+    new_video.save(function (error) {
+      if (error) {
+        console.log(error)
       }
-      
-      new_video.save(function (error) {
-        if (error) {
-          console.log(error)
-        }
-        res.send({
-          success: true,
-          message: 'Post saved successfully!'
-        })
-      })  
-    // }
+      res.send({
+        success: true,
+        message: 'Post saved successfully!'
+      })
+    })  
   } else {
     Video.insertMany(req.body, function(error,videos){
       if (error) {

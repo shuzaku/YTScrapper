@@ -17,6 +17,11 @@ function mapCharacterNameToId(name) {
     characterId = '689212ff8e21c500222187cc';
   }
 
+    // Ilsa
+    if (nameLower.includes('ilsa')) {
+      characterId = '698cc128bd615e0002ee24df';
+    }
+
   return characterId;
 }
 
