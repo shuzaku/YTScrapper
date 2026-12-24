@@ -1,0 +1,79 @@
+# Daily run of the Fighters Edge channel scraper (and, later, player cleanup).
+# GitHub cron is in UTC: 09:00 UTC = 3 AM Central in winter (4 AM during daylight saving).
+# Add these repository secrets in Settings > Secrets and variables > Actions:
+#   DB_USERNAME, DB_PASSWORD, YOUTUBE_API_KEY,
+#   SF6_GAME_ID, T8_GAME_ID, GGST_GAME_ID, COTW_GAME_ID, GBVSR_GAME_ID, TWOXKO_GAME_ID, GAME_ID
+# Optional: DB_CLUSTER, DB_NAME, ADMIN_USER_ID
+# MongoDB Atlas network access must allow GitHub's runners to connect.
+
+name: Daily scrape
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_USERNAME: ${{ secrets.DB_USERNAME }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_CLUSTER: ${{ secrets.DB_CLUSTER }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      SF6_GAME_ID: ${{ secrets.SF6_GAME_ID }}
+      T8_GAME_ID: ${{ secrets.T8_GAME_ID }}
+      GGST_GAME_ID: ${{ secrets.GGST_GAME_ID }}
+      COTW_GAME_ID: ${{ secrets.COTW_GAME_ID }}
+      GBVSR_GAME_ID: ${{ secrets.GBVSR_GAME_ID }}
+      TWOXKO_GAME_ID: ${{ secrets.TWOXKO_GAME_ID }}
+      GAME_ID: ${{ secrets.GAME_ID }}
+    steps:
+      - name: Skip until the database secrets are added
+        id: check
+        run: |
+          if [ -z "$DB_USERNAME" ] || [ -z "$DB_PASSWORD" ] || [ -z "$YOUTUBE_API_KEY" ]; then
+            echo "Secrets not set yet, skipping the scrape."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        if: steps.check.outputs.ready == 'true'
+        run: npm ci
+
+      # src/app.js keeps running after the handlers finish, so stop it after 15 minutes.
+      # Exit code 124 (stopped by timeout) counts as success.
+      - name: Run channel scraper
+        if: steps.check.outputs.ready == 'true'
+        # The 2XKO handlers read 2XKO_GAME_ID, a name GitHub secrets can't start with.
+        run: env "2XKO_GAME_ID=$TWOXKO_GAME_ID" timeout 15m node src/app.js || [ $? -eq 124 ]
+
+  # Player cleanup, right after the scrape finishes (about 20 minutes after it starts).
+  # player-cleanup-service isn't on GitHub yet. Once it is, replace this placeholder
+  # with its real start command (and add any secrets it needs above).
+  # player-cleanup:
+  #   needs: scrape
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #       with:
+  #         repository: shuzaku/player-cleanup-service
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: 20
+  #     - run: npm ci
+  #     - run: npm start
