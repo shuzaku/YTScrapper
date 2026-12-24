@@ -8,6 +8,7 @@ var SF6Mapper = require('./SF6Mapper');
 var GGSTMapper = require('./GGSTMapper');
 var T8Mapper = require('./T8Mapper');
 var GBVRMapper = require('./GBVRMapper');
+var TokonMapper = require('./TokonMapper');
 
 // Game ID mappings from Fighters-Edge.games.csv
 // Maps game IDs to their corresponding mappers
@@ -25,7 +26,10 @@ var GAME_ID_MAP = {
   '67344ae075ab4c002162ac71': T8Mapper,
   
   // FATAL FURY: City of the Wolves
-  '67c358569ce15c00218b5873': COTWMapper
+  '67c358569ce15c00218b5873': COTWMapper,
+
+  // MARVEL Tokon: Fighting Souls
+  '6a7484b2d28616029b5e4e4a': TokonMapper
 };
 
 /**

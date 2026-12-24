@@ -150,6 +150,11 @@ var mongoGameId = process.env["2XKO_GAME_ID"];
                 var parts = team1Player1Name.split(' - ');
                 team1Player1Name = parts[0].trim();
                 team1Player2Name = parts[1].trim();
+            } else if(team1Player1Name.includes('-')){
+                // Fallback for dash without spaces (e.g., "reiyogi-raiyoko" or "inzem- sonicfox")
+                var parts = team1Player1Name.split('-');
+                team1Player1Name = parts[0].trim();
+                team1Player2Name = parts.slice(1).join('-').trim();
             } else if(title.includes('&amp;')){
                 team1Player2Split = title.split('&amp;')[1];
                 var team1Player2Start = 0;
@@ -200,6 +205,11 @@ var mongoGameId = process.env["2XKO_GAME_ID"];
                 var parts = team2Player1Name.split(' - ');
                 team2Player1Name = parts[0].trim();
                 team2Player2Name = parts[1].trim();
+            } else if(team2Player1Name.includes('-')){
+                // Fallback for dash without spaces (e.g., "reiyogi-raiyoko" or "inzem- sonicfox")
+                var parts = team2Player1Name.split('-');
+                team2Player1Name = parts[0].trim();
+                team2Player2Name = parts.slice(1).join('-').trim();
             } else if(title.includes('&amp;')){
                 team2Player2Split = title.split('&amp;')[1];
                 var team2Player2Start = 0;

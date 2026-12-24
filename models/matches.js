@@ -41,6 +41,9 @@ var MatchessSchema = new Schema({
   },
   EndTime: {
     type: String
+  },
+  PublishedAt: {
+    type: Date
   }
 }, {
   timestamps: true, 
@@ -48,4 +51,4 @@ var MatchessSchema = new Schema({
 
 var Matches = mongoose.model("Matches", MatchessSchema);
 
-module.exports = Matches; 
+module.exports = Matches;

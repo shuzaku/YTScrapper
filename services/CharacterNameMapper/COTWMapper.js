@@ -12,8 +12,16 @@ function mapCharacterNameToId(name) {
     characterId = '67c359836f9ae2e8686afe5e';
   }
   
-  // Kim Kaphwan / Dong Hwan
-  if (nameLower.includes('kim') || nameLower.includes('dong') || nameLower.includes('hwan')) {
+  // Kim Jae Hoon (check before other Kim / hwan matches)
+  if (nameLower.includes('jae')) {
+    characterId = '697252dc97674d000227c3bc';
+  }
+  // Kim Kaphwan (check before hwan — "kaphwan" contains "hwan")
+  else if (nameLower.includes('kaphwan')) {
+    characterId = '6abd1c346f3d15029ab77383';
+  }
+  // Kim Dong Hwan
+  else if (nameLower.includes('dong') || nameLower.includes('hwan') || nameLower.includes('kim')) {
     characterId = '67c359836f9ae2e8686afe55';
   }
   
@@ -90,6 +98,12 @@ function mapCharacterNameToId(name) {
   if (nameLower.includes('big')) {
     characterId = '69385578a185be00027b0063';
   }
+
+    // Big
+    if (nameLower.includes('karate')) {
+      characterId = '6a171f066402760294053579';
+    }
+  
 
     // Big
     if (nameLower.includes('geese') || nameLower.includes('nightmare')) {

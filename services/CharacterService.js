@@ -12,8 +12,19 @@ function getCharacters(gameId) {
 }
 
 function getCharacterIdByName(name, characterList, gameId) {
+  var nameLower = name.toLowerCase().replace(/\s+/g, ' ').trim();
+
   // First try to find matches in character list (returns array like 2xko version)
-  var characters = characterList.filter(c => name.toLowerCase().includes(c.Name.toLowerCase()));
+  var characters = characterList.filter(c => {
+    var charName = c.Name.toLowerCase().replace(/\s+/g, ' ').trim();
+    return nameLower.includes(charName);
+  });
+
+  // GGST: "ROBO-KY" substring-matches both Robo-Ky and Ky — exclude Ky when "robo" is present
+  if (nameLower.includes('robo')) {
+    characters = characters.filter(c => c._id.toString() !== '606d42021ddff92064798669');
+  }
+
   var characterIds = [];
   
   if (characters && characters.length > 0) {

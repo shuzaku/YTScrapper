@@ -1,11 +1,18 @@
 var channelService = require( "./ChannelService");
 var videoService = require("../services/VideoService");
+var playerService = require("../services/PlayerService");
 var Match = require("../models/matches");
 var ObjectId = require('mongodb').ObjectId;
 var moment = require('moment');
+var fs = require('fs');
+var path = require('path');
 require('dotenv').config();
 
-async function postMatches (matches, channelId){
+const ADDED_PLAYERS_LOG = path.join(__dirname, '..', 'logs', 'added-players.txt');
+
+async function postMatches (matches, channelId, options){
+    options = options || {};
+    var dryRun = options.dryRun === true;
     var matches = matches.map(match =>{
       try {
         // Normalize player1 and player2 to arrays
@@ -68,11 +75,22 @@ async function postMatches (matches, channelId){
           UpdatedBy: ObjectId(process.env.ADMIN_USER_ID || '6314df6cc141db206893b6a7'),
         });
         
-        // Store publishedAt on the match document so it can be passed to VideoService
+        // Store PublishedAt (schema field) so the YouTube publish date is
+        // persisted on the match document, and pass it through to VideoService.
         if (match.publishedAt) {
-          matchDoc.publishedAt = match.publishedAt;
+          var publishedDate = moment.isMoment(match.publishedAt)
+            ? match.publishedAt.toDate()
+            : match.publishedAt;
+          matchDoc.PublishedAt = publishedDate;
+          matchDoc.publishedAt = publishedDate; // kept for VideoService downstream
         }
-        
+
+        // Stash title on the doc (non-schema) so the dry-run log can show
+        // human-readable context. Mongoose ignores unknown fields on save.
+        if (match.title) {
+          matchDoc.__title = match.title;
+        }
+
         return matchDoc;
       } catch (error) {
         console.error('Error processing match:', error, match);
@@ -124,7 +142,12 @@ async function postMatches (matches, channelId){
     
     console.log(`✓ Processing ${matches.length} valid matches for channel ${channelId}`);
     matches.sort((a, b) => moment(a.UpdatedBy).diff(moment(b.UpdatedBy)));
-    
+
+    if (dryRun) {
+      logDryRun(matches, channelId);
+      return;
+    }
+
     sendMatches(matches).then( ()=>{
         return videoService.postVideos(matches, channelId);
       }).then( ()=>{
@@ -132,7 +155,19 @@ async function postMatches (matches, channelId){
           return channelService.updateChannel(matches[matches.length-1].VideoUrl, channelId);
         }
       }).then(() => {
-        console.log('Done...app')
+        console.log('Done...app');
+        const newPlayers = playerService.getAndClearNewPlayers();
+        const timestamp = moment().format('YYYY-MM-DD HH:mm:ss');
+        if (newPlayers.length > 0) {
+          console.log(`\n🆕 Newly added players (${newPlayers.length}):`);
+          newPlayers.forEach((name, i) => console.log(`   ${i + 1}. ${name}`));
+          console.log('');
+          const lines = [`[${timestamp}] ${newPlayers.length} new player(s) added:`, ...newPlayers.map((name, i) => `  ${i + 1}. ${name}`), ''].join('\n');
+          fs.appendFileSync(ADDED_PLAYERS_LOG, lines);
+        } else {
+          console.log('ℹ️  No new players added this run.');
+          fs.appendFileSync(ADDED_PLAYERS_LOG, `[${timestamp}] No new players added.\n`);
+        }
       }).catch((error) => {
         console.error('Error saving matches/videos:', error);
       })
@@ -151,6 +186,40 @@ async function postMatches (matches, channelId){
         }
       }); 
     });
+  }
+
+  // Pretty-print what postMatches WOULD have inserted, then return without
+  // touching Mongo (no Match.insertMany, no Video.insertMany, no Creator
+  // updatedAt bump). Note: by the time we get here, any new players have
+  // already been auto-created by PlayerService.getPlayerIdByName during ID
+  // resolution upstream — that side effect is not reverted.
+  function logDryRun(matches, channelId) {
+    console.log('');
+    console.log(`────────────────────────────────────────────────────────────────`);
+    console.log(`DRY RUN — would insert ${matches.length} match(es) for channel ${channelId}`);
+    console.log(`(no DB writes performed; Match / Video / Creator are untouched)`);
+    console.log(`────────────────────────────────────────────────────────────────`);
+
+    matches.forEach((m, i) => {
+      const title = m.__title || '(no title)';
+      const url = `https://youtu.be/${m.VideoUrl}`;
+      const formatTeam = (team) => team.map(p => {
+        const charIds = (p.CharacterIds || []).map(id => id.toString()).join(', ');
+        return `player=${p.Id ? p.Id.toString() : 'null'} chars=[${charIds}]`;
+      }).join(' | ');
+
+      console.log('');
+      console.log(`  [${i + 1}/${matches.length}] ${title}`);
+      console.log(`        ${url}`);
+      console.log(`        team1: ${formatTeam(m.Team1Players || [])}`);
+      console.log(`        team2: ${formatTeam(m.Team2Players || [])}`);
+    });
+
+    console.log('');
+    console.log(`────────────────────────────────────────────────────────────────`);
+    console.log(`DRY RUN complete — ${matches.length} match(es) NOT written.`);
+    console.log(`────────────────────────────────────────────────────────────────`);
+    console.log('');
   }
 
   module.exports = { postMatches, sendMatches };

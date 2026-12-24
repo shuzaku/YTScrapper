@@ -52,6 +52,11 @@ function mapCharacterNameToId(name) {
     characterId = '68ab59e32f8be80022c77303';
   }
 
+  // Robo-Ky
+  if (nameLower.includes('robo')) {
+    characterId = '6a465c90d28616029b5e015e';
+  }
+
   return characterId;
 }
 

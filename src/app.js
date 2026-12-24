@@ -23,6 +23,7 @@ const sf6HighLevelReplays = require("../handler/sf6-high-level-replays");
 const streetFighterReplays = require("../handler/street-fighter-replays");
 const stremphoenix = require("../handler/stremphoenix");
 const theFGCPlace = require("../handler/the-fgc-place");
+const sf6RankedMatch = require("../handler/sf6-ranked-match");
 
 // T8 (Tekken 8) Handlers
 const fgcHub = require("../handler/fgc-hub");
@@ -130,6 +131,7 @@ function run(){
   streetFighterReplays();
   stremphoenix();
   theFGCPlace();
+  // sf6RankedMatch(); // AI handler — use `npm run ai` instead to avoid duplicate API usage
   
   // T8
   console.log("Initializing T8 handlers...");
@@ -137,6 +139,24 @@ function run(){
   tekken8ReplayChannel();
   tekken8ReplaysTelly();
   tekken8Replays();
-  
+
+  // AI-powered handlers — uncomment any entry below after filling in the
+  // channel's Mongo Creator _id, YouTube channel ID, and gameId env var.
+  // No per-channel parsing code required; the LLM extracts players and
+  // characters from each title using the canonical character list.
+  //
+  // Set `dryRun: true` to preview matches in the console WITHOUT writing to
+  // Match / Video / Creator. Note: new players are still auto-created during
+  // ID resolution (visible in logs/added-players.txt) — only match/video
+  // inserts are skipped.
+  //
+  // AI handlers are managed exclusively via `npm run ai` (src/run-ai.js).
+  // Do not enable them here — running both simultaneously exhausts the
+  // OpenAI tokens-per-minute budget and causes rate limit failures.
+  //
+  // console.log("Initializing AI handlers...");
+  // const aiChannels = [ ... ];
+  // aiChannels.forEach(cfg => createAiHandler(cfg)());
+
   console.log("All handlers initialized!");
 }

@@ -96,7 +96,6 @@ var mongoGameId = process.env.GAME_ID;
     }
 
     function getPlayer1Id(title) {
-        console.log('getting player 1')
         return new Promise((resolve, reject) => {
             var start = title.indexOf('▰ ') + 2;
             var end = title.indexOf('(') - 1;
@@ -118,7 +117,6 @@ var mongoGameId = process.env.GAME_ID;
     };
 
     function getPlayer2Id(title) {
-        console.log('getting player 2')
         return new Promise((resolve, reject) => {
             var start =  1;
             var end = (title.indexOf('(')) - 1;
