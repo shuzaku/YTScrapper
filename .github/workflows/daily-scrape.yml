@@ -1,7 +1,7 @@
 # Daily run of the Fighters Edge channel scraper, then the AI replay pipeline (npm run ai).
 # Player cleanup comes later.
 # GitHub cron is in UTC: 09:00 UTC = 3 AM Central in winter (4 AM during daylight saving).
-# Add these repository secrets in Settings > Secrets and variables > Actions:
+# Add these as secrets of the "schedule" environment (Settings > Environments):
 #   DB_USERNAME, DB_PASSWORD, YOUTUBE_API_KEY,
 #   SF6_GAME_ID, T8_GAME_ID, GGST_GAME_ID, COTW_GAME_ID, GBVSR_GAME_ID, TWOXKO_GAME_ID, GAME_ID
 # Optional: DB_CLUSTER, DB_NAME, ADMIN_USER_ID
@@ -19,6 +19,8 @@ on:
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    # The secrets live in the "schedule" environment, not as repository secrets.
+    environment: schedule
     timeout-minutes: 90
     env:
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
