@@ -1,9 +1,12 @@
-# Daily run of the Fighters Edge channel scraper (and, later, player cleanup).
+# Daily run of the Fighters Edge channel scraper, then the AI replay pipeline (npm run ai).
+# Player cleanup comes later.
 # GitHub cron is in UTC: 09:00 UTC = 3 AM Central in winter (4 AM during daylight saving).
 # Add these repository secrets in Settings > Secrets and variables > Actions:
 #   DB_USERNAME, DB_PASSWORD, YOUTUBE_API_KEY,
 #   SF6_GAME_ID, T8_GAME_ID, GGST_GAME_ID, COTW_GAME_ID, GBVSR_GAME_ID, TWOXKO_GAME_ID, GAME_ID
 # Optional: DB_CLUSTER, DB_NAME, ADMIN_USER_ID
+# For the AI step: ANTHROPIC_API_KEY, TOKON_GAME_ID
+#   (optional: ANTHROPIC_MODEL, AI_PARSER_CONCURRENCY, AI_REQUEST_DELAY_MS)
 # MongoDB Atlas network access must allow GitHub's runners to connect.
 
 name: Daily scrape
@@ -16,7 +19,7 @@ on:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -31,6 +34,11 @@ jobs:
       GBVSR_GAME_ID: ${{ secrets.GBVSR_GAME_ID }}
       TWOXKO_GAME_ID: ${{ secrets.TWOXKO_GAME_ID }}
       GAME_ID: ${{ secrets.GAME_ID }}
+      TOKON_GAME_ID: ${{ secrets.TOKON_GAME_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_MODEL: ${{ secrets.ANTHROPIC_MODEL }}
+      AI_PARSER_CONCURRENCY: ${{ secrets.AI_PARSER_CONCURRENCY }}
+      AI_REQUEST_DELAY_MS: ${{ secrets.AI_REQUEST_DELAY_MS }}
     steps:
       - name: Skip until the database secrets are added
         id: check
@@ -40,6 +48,12 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$ANTHROPIC_API_KEY" ] || [ -z "$TOKON_GAME_ID" ]; then
+            echo "ANTHROPIC_API_KEY or TOKON_GAME_ID not set yet, the AI step will be skipped."
+            echo "ai_ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ai_ready=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v4
@@ -61,6 +75,13 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         # The 2XKO handlers read 2XKO_GAME_ID, a name GitHub secrets can't start with.
         run: env "2XKO_GAME_ID=$TWOXKO_GAME_ID" timeout 15m node src/app.js || [ $? -eq 124 ]
+
+      # npm run ai (src/run-ai.js) exits by itself when every channel is done.
+      # It runs even if the scraper step failed, and is stopped after 60 minutes.
+      # Optional secrets left empty fall back to the script's own defaults.
+      - name: Run AI replay pipeline
+        if: ${{ !cancelled() && steps.check.outputs.ready == 'true' && steps.check.outputs.ai_ready == 'true' }}
+        run: env "2XKO_GAME_ID=$TWOXKO_GAME_ID" timeout 60m npm run ai
 
   # Player cleanup, right after the scrape finishes (about 20 minutes after it starts).
   # player-cleanup-service isn't on GitHub yet. Once it is, replace this placeholder
