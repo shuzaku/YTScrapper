@@ -23,6 +23,7 @@ const DEFAULT_CONCURRENCY = parseInt(process.env.AI_PARSER_CONCURRENCY || '1', 1
 const REQUEST_DELAY_MS = parseInt(process.env.AI_REQUEST_DELAY_MS || '1000', 10);
 const ANTHROPIC_VERSION = '2023-06-01';
 const MAX_RETRIES = 5;
+const MAX_OUTAGE_RETRIES = 2; // fewer, so an outage can't use up the run's 60 minutes
 
 const titleCache = new Map();
 
@@ -150,7 +151,9 @@ function callAnthropicOnce(systemPrompt, userPrompt) {
           return reject(err);
         }
         if (res.statusCode !== 200) {
-          return reject(new Error(`Anthropic ${res.statusCode}: ${data.slice(0, 500)}`));
+          const err = new Error(`Anthropic ${res.statusCode}: ${data.slice(0, 500)}`);
+          err.temporary = res.statusCode >= 500; // includes 529, overloaded
+          return reject(err);
         }
         try {
           const parsed = JSON.parse(data);
@@ -165,7 +168,7 @@ function callAnthropicOnce(systemPrompt, userPrompt) {
       });
     });
 
-    req.on('error', reject);
+    req.on('error', (err) => { err.temporary = true; reject(err); });
     req.write(body);
     req.end();
   });
@@ -177,9 +180,10 @@ async function callAnthropic(systemPrompt, userPrompt) {
     try {
       return await callAnthropicOnce(systemPrompt, userPrompt);
     } catch (err) {
-      if (err.message === 'rate_limit' && attempt < MAX_RETRIES) {
+      const maxRetries = err.message === 'rate_limit' ? MAX_RETRIES : (err.temporary ? MAX_OUTAGE_RETRIES : 0);
+      if (attempt < maxRetries) {
         const waitMs = Math.min(5000 * Math.pow(2, attempt), 60000);
-        console.warn(`[AiTitleParser] Rate limited — waiting ${(waitMs / 1000).toFixed(0)}s before retry ${attempt + 1}/${MAX_RETRIES}`);
+        console.warn(`[AiTitleParser] ${err.message === 'rate_limit' ? 'Rate limited' : err.message} — waiting ${(waitMs / 1000).toFixed(0)}s before retry ${attempt + 1}/${maxRetries}`);
         await sleep(waitMs);
         attempt++;
       } else {
@@ -189,7 +193,8 @@ async function callAnthropic(systemPrompt, userPrompt) {
   }
 }
 
-async function parseTitle({ title, description, characterNames, channelHint, cacheKey }) {
+// Resolves to null if the title could not be read. `errors`, if given, gets the reason.
+async function parseTitle({ title, description, characterNames, channelHint, cacheKey }, errors = []) {
   const key = cacheKey || title;
   if (titleCache.has(key)) {
     return titleCache.get(key);
@@ -202,6 +207,7 @@ async function parseTitle({ title, description, characterNames, channelHint, cac
       return await callAnthropic(systemPrompt, userPrompt);
     } catch (err) {
       console.error(`[AiTitleParser] Failed to parse "${title}":`, err.message);
+      errors.push(`"${title}" (${err.message})`);
       return null;
     }
   })();
@@ -210,7 +216,7 @@ async function parseTitle({ title, description, characterNames, channelHint, cac
   return promise;
 }
 
-async function parseTitlesBatch(items, concurrency = DEFAULT_CONCURRENCY) {
+async function parseTitlesBatch(items, errors = [], concurrency = DEFAULT_CONCURRENCY) {
   const results = new Array(items.length);
   let cursor = 0;
 
@@ -218,7 +224,7 @@ async function parseTitlesBatch(items, concurrency = DEFAULT_CONCURRENCY) {
     while (true) {
       const i = cursor++;
       if (i >= items.length) return;
-      results[i] = await parseTitle(items[i]);
+      results[i] = await parseTitle(items[i], errors);
       if (cursor < items.length) {
         await sleep(REQUEST_DELAY_MS);
       }

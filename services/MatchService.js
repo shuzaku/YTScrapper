@@ -150,15 +150,18 @@ async function postMatches (matches, channelId, options){
 
     // Return the promise so callers can wait for the save. run-ai.js exits once the
     // last channel resolves, which used to cut that channel's save off.
-    return sendMatches(matches).then( ()=>{
+    return withoutSavedMatches(matches).then(sendMatches).then( ()=>{
         return videoService.postVideos(matches, channelId);
       }).then( ()=>{
-        if (matches.length > 0 && matches[matches.length-1].VideoUrl) {
+        // Moving the channel's date forward would skip videos the caller wants retried.
+        if (!options.keepChannelDate && matches.length > 0 && matches[matches.length-1].VideoUrl) {
           return channelService.updateChannel(matches[matches.length-1].VideoUrl, channelId);
         }
       }).then(() => {
         console.log('Done...app');
         const newPlayers = playerService.getAndClearNewPlayers();
+        // GitHub's checkout has no logs folder, and everything is already saved by now.
+        fs.mkdirSync(path.dirname(ADDED_PLAYERS_LOG), { recursive: true });
         const timestamp = moment().format('YYYY-MM-DD HH:mm:ss');
         if (newPlayers.length > 0) {
           console.log(`\n🆕 Newly added players (${newPlayers.length}):`);
@@ -178,7 +181,23 @@ async function postMatches (matches, channelId, options){
       })
   }
 
+  // If an earlier run saved matches but failed before saving their videos, those
+  // videos still look new. Leave out the matches this importer already added.
+  async function withoutSavedMatches(matches){
+    const saved = await Match.find({
+      VideoUrl: { $in: matches.map(m => m.VideoUrl) },
+      SubmittedBy: matches[0].SubmittedBy
+    }, { VideoUrl: 1 }).lean();
+    const savedUrls = new Set(saved.map(m => m.VideoUrl));
+    const unsaved = matches.filter(m => !savedUrls.has(m.VideoUrl));
+    if (unsaved.length < matches.length) {
+      console.log(`${matches.length - unsaved.length} match(es) were already saved by an earlier run, adding only their videos.`);
+    }
+    return unsaved;
+  }
+
   function sendMatches(matches){
+    if (matches.length === 0) return Promise.resolve();
     console.log(`✓ Saving ${matches.length} matches to database...`)
     return new Promise((resolve, reject) => {
       Match.insertMany(matches, function(error){

@@ -72,10 +72,22 @@ function createAiHandler(config) {
   // Returns a Promise that resolves when all DB writes for this channel are
   // done (or when the channel has nothing new to process). This allows the
   // caller to await each channel sequentially, preventing all channels from
-  // flooding the OpenAI API at the same time. Rejects if anything could not be
-  // saved, so run-ai.js can carry on and still end the run as failed.
+  // flooding the AI API at the same time. Whatever could be read is saved
+  // first; then this rejects if anything went wrong, so run-ai.js can carry on
+  // and still end the run as failed.
   return async function run() {
+    var youtubeErrors = [];
+    var titleErrors = [];
     var playerErrors = [];
+
+    function throwIfIncomplete() {
+      var problems = [];
+      if (youtubeErrors.length > 0) problems.push(`${youtubeErrors.length} YouTube request(s) failed: ${youtubeErrors.join('; ')}`);
+      if (titleErrors.length > 0) problems.push(`${titleErrors.length} title(s) could not be read by the AI: ${titleErrors.slice(0, 3).join('; ')}`);
+      if (playerErrors.length > 0) problems.push(`${playerErrors.length} player(s) or video(s) could not be looked up or saved: ${playerErrors.join('; ')}`);
+      if (problems.length > 0) throw new Error(problems.join(' | '));
+    }
+
     try {
       var allCharacters = await characterService.getCharacters(mongoGameId);
       var characterList = allCharacters.filter(c => c.GameId === mongoGameId);
@@ -84,9 +96,10 @@ function createAiHandler(config) {
       var lastUpdatedAt = await channelService.getLastUpdatedAt(channel.youtubeId);
       channel.updatedAt = lastUpdatedAt ? moment(lastUpdatedAt) : null;
 
-      var youtubeResponse = await youtubeService.getVideos(channel);
+      var youtubeResponse = await youtubeService.getVideos(channel, youtubeErrors);
       if (!Array.isArray(youtubeResponse) || youtubeResponse.length === 0) {
         console.log(`[${channel.name}] No videos returned from YouTube.`);
+        throwIfIncomplete();
         return;
       }
 
@@ -127,6 +140,7 @@ function createAiHandler(config) {
 
       if (candidates.length === 0) {
         console.log(`[${channel.name}] No new match videos to parse.`);
+        throwIfIncomplete();
         return;
       }
 
@@ -140,7 +154,7 @@ function createAiHandler(config) {
         cacheKey: `${mongoGameId}::${v.id.videoId}`
       }));
 
-      var parseResults = await aiTitleParser.parseTitlesBatch(parseInputs);
+      var parseResults = await aiTitleParser.parseTitlesBatch(parseInputs, titleErrors);
 
       var mappedVideos = await Promise.all(candidates.map(async (video, i) => {
         try {
@@ -171,6 +185,7 @@ function createAiHandler(config) {
           };
         } catch (err) {
           console.error(`[${channel.name}] Error processing video ${video.id.videoId}:`, err.message);
+          playerErrors.push(`${video.snippet.title} (${err.message})`);
           return null;
         }
       }));
@@ -191,12 +206,13 @@ function createAiHandler(config) {
         if (dryRun) {
           logAiPreview(channel.name, mappedVideos);
         }
-        await matchService.postMatches(mappedVideos.reverse(), channel.id, { dryRun: dryRun, throwOnSaveError: true });
+        // Videos older than the channel's date are skipped, so leave the date alone
+        // when something was missed and the next run will try it again.
+        var missedSome = youtubeErrors.length + titleErrors.length + playerErrors.length > 0;
+        await matchService.postMatches(mappedVideos.reverse(), channel.id, { dryRun: dryRun, throwOnSaveError: true, keepChannelDate: missedSome });
       }
 
-      if (playerErrors.length > 0) {
-        throw new Error(`${playerErrors.length} player(s) could not be looked up or saved: ${playerErrors.join('; ')}`);
-      }
+      throwIfIncomplete();
     } catch (err) {
       console.error(`[${channel.name}] Error in AI handler:`, err);
       throw err;

@@ -7,14 +7,17 @@ require('dotenv').config();
  *
  * @param {Object} channel - The channel object containing YouTube channel information.
  * @param {string} channel.youtubeId - The YouTube channel ID to fetch videos from.
+ * @param {string[]} [errors] - If given, gets a message for each request that failed,
+ *   because a failed request otherwise looks the same as a channel without videos.
  * @returns {Promise<Array>} A promise that resolves to an array of video objects.
  */
-function getVideos(channel) {
+function getVideos(channel, errors = []) {
   return new Promise((resolve, reject) => {
     // Get YouTube API key from environment variables
     const youtubeApiKey = process.env.YOUTUBE_API_KEY;
     if (!youtubeApiKey) {
       console.error('ERROR: YOUTUBE_API_KEY must be set in .env file');
+      errors.push('YOUTUBE_API_KEY is not set');
       resolve([]);
       return;
     }
@@ -31,12 +34,15 @@ function getVideos(channel) {
             let errorData = '';
             resp.on('data', (chunk) => { errorData += chunk; });
             resp.on('end', () => {
+              let reason = 'access refused (403)';
               try {
                 const parsed = JSON.parse(errorData);
+                if (parsed.error && parsed.error.message) reason = parsed.error.message;
                 if (parsed.error && (parsed.error.message.includes('quota') || parsed.error.message.includes('quotaExceeded'))) {
                   console.error(`❌ YouTube API Quota Exceeded for channel ${channel.youtubeId}`);
                 }
               } catch (e) {}
+              errors.push(`YouTube: ${reason}`);
               resolveRoute([]);
             });
             return;
@@ -63,17 +69,20 @@ function getVideos(channel) {
                 } else {
                   console.error(`YouTube API Error (${errorCode}): ${errorMessage}`);
                 }
+                errors.push(`YouTube (${errorCode}): ${errorMessage}`);
                 resolveRoute([]); // Return empty array instead of rejecting
               } else {
                 resolveRoute(parsed.items || []);
               }
             } catch (err) {
               console.error("Error parsing JSON: " + err.message);
+              errors.push(`YouTube sent an unreadable answer (${resp.statusCode})`);
               resolveRoute([]); // Return empty array instead of rejecting
             }
           });
         }).on("error", (err) => {
           console.log("Error: " + err.message);
+          errors.push(`YouTube: ${err.message}`);
           rejectRoute(err);
         });
       });
