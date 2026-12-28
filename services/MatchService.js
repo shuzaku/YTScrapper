@@ -148,7 +148,9 @@ async function postMatches (matches, channelId, options){
       return;
     }
 
-    sendMatches(matches).then( ()=>{
+    // Return the promise so callers can wait for the save. run-ai.js exits once the
+    // last channel resolves, which used to cut that channel's save off.
+    return sendMatches(matches).then( ()=>{
         return videoService.postVideos(matches, channelId);
       }).then( ()=>{
         if (matches.length > 0 && matches[matches.length-1].VideoUrl) {
