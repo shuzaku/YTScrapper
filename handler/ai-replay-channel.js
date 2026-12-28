@@ -72,8 +72,10 @@ function createAiHandler(config) {
   // Returns a Promise that resolves when all DB writes for this channel are
   // done (or when the channel has nothing new to process). This allows the
   // caller to await each channel sequentially, preventing all channels from
-  // flooding the OpenAI API at the same time.
+  // flooding the OpenAI API at the same time. Rejects if anything could not be
+  // saved, so run-ai.js can carry on and still end the run as failed.
   return async function run() {
+    var playerErrors = [];
     try {
       var allCharacters = await characterService.getCharacters(mongoGameId);
       var characterList = allCharacters.filter(c => c.GameId === mongoGameId);
@@ -147,8 +149,8 @@ function createAiHandler(config) {
           if (!Array.isArray(parsed.team1) || parsed.team1.length === 0) return null;
           if (!Array.isArray(parsed.team2) || parsed.team2.length === 0) return null;
 
-          var team1 = await resolveTeam(parsed.team1, characterList, mongoGameId);
-          var team2 = await resolveTeam(parsed.team2, characterList, mongoGameId);
+          var team1 = await resolveTeam(parsed.team1, characterList, mongoGameId, playerErrors);
+          var team2 = await resolveTeam(parsed.team2, characterList, mongoGameId, playerErrors);
 
           if (team1.length === 0 || team2.length === 0) return null;
 
@@ -189,10 +191,15 @@ function createAiHandler(config) {
         if (dryRun) {
           logAiPreview(channel.name, mappedVideos);
         }
-        await matchService.postMatches(mappedVideos.reverse(), channel.id, { dryRun: dryRun });
+        await matchService.postMatches(mappedVideos.reverse(), channel.id, { dryRun: dryRun, throwOnSaveError: true });
+      }
+
+      if (playerErrors.length > 0) {
+        throw new Error(`${playerErrors.length} player(s) could not be looked up or saved: ${playerErrors.join('; ')}`);
       }
     } catch (err) {
       console.error(`[${channel.name}] Error in AI handler:`, err);
+      throw err;
     }
   };
 }
@@ -221,7 +228,7 @@ function logAiPreview(channelName, mappedVideos) {
 // Resolve an array of LLM-extracted players into the {id, characterIds} shape
 // MatchService expects. Players whose names fail PlayerService validation are
 // dropped, which causes MatchService.postMatches to skip the whole match.
-async function resolveTeam(parsedPlayers, characterList, mongoGameId) {
+async function resolveTeam(parsedPlayers, characterList, mongoGameId, playerErrors) {
   var resolved = [];
   for (var p of parsedPlayers) {
     if (!p || !p.name) continue;
@@ -254,6 +261,7 @@ async function resolveTeam(parsedPlayers, characterList, mongoGameId) {
       resolved.push({ id: playerId, characterIds: characterIds });
     } catch (err) {
       console.error('Error resolving player:', p && p.name, err.message);
+      playerErrors.push(`${p.name} (${err.message})`);
     }
   }
   return resolved;

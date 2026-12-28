@@ -172,6 +172,9 @@ async function postMatches (matches, channelId, options){
         }
       }).catch((error) => {
         console.error('Error saving matches/videos:', error);
+        // run-ai.js asks for the error so the run can end as failed. The other
+        // scrapers don't wait for this promise, so for them it stays logged only.
+        if (options.throwOnSaveError) throw error;
       })
   }
 

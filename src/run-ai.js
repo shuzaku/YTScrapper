@@ -4,6 +4,9 @@
 // Usage:
 //   node src/run-ai.js          (writes to DB)
 //   node src/run-ai.js --dry    (preview only — no DB writes)
+//
+// A channel that fails doesn't stop the others. The exit code is 1 if any
+// channel failed, so the scheduled run on GitHub shows up as failed.
 
 let dotenv = require('dotenv');
 dotenv.config();
@@ -51,16 +54,23 @@ db.once('open', async function () {
 
   console.log(`Running ${aiChannels.length} AI handler(s) sequentially...\n`);
 
+  const failedChannels = [];
+
   for (const cfg of aiChannels) {
     try {
       console.log(`\n▶ Starting: ${cfg.name}`);
       await createAiHandler(Object.assign({}, cfg, { dryRun: cfg.dryRun || globalDryRun }))();
       console.log(`✓ Done: ${cfg.name}`);
     } catch (err) {
-      console.error(`Failed handler for "${cfg.name}":`, err.message);
+      console.error(`Failed handler for "${cfg.name}":`, err && err.message);
+      failedChannels.push(cfg.name);
     }
   }
 
   console.log('\n✓ All channels processed.');
+  if (failedChannels.length > 0) {
+    console.error(`✗ ${failedChannels.length} of ${aiChannels.length} channel(s) failed: ${failedChannels.join(', ')}`);
+    process.exit(1);
+  }
   process.exit(0);
 });

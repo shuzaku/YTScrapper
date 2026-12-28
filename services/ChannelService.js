@@ -5,7 +5,7 @@ var Creator = require("../models/creators");
     console.log('getting channel info...')
     return new Promise((resolve, reject) => {
       Creator.find({YoutubeId: youtubeId}, 'updatedAt ', function (error, contentCreator) {
-        if (error) { console.error(error); reject()}
+        if (error) { console.error(error); return reject(error); }
           resolve(contentCreator[0] ? contentCreator[0].updatedAt: null) 
         })
     })
@@ -15,13 +15,14 @@ var Creator = require("../models/creators");
     console.log(`updating channel`)
     return new Promise((resolve, reject) => {
       Creator.findById(channelId, 'Name YoutubeUrl YoutubeId LogoUrl LastVideoId', function (error, creator) {
-        if (error) { console.error(error); }
+        if (error) { console.error(error); return reject(error); }
+        if (!creator) { return reject(new Error(`No creator found with id ${channelId}`)); }
           creator.LastVideoId = videoUrl;
           creator.updatedAt = moment();
           creator.save(function (error) {
             if (error) {
               console.log(error)
-              reject();
+              return reject(error);
             }
             resolve();
           })

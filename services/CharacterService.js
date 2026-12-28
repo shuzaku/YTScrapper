@@ -5,7 +5,7 @@ function getCharacters(gameId) {
   console.log('getting characters...')
   return new Promise((resolve, reject) => {
     Character.find({}, 'Name GameId', function (error, characters) {
-      if (error) { console.error(error); reject() }
+      if (error) { console.error(error); return reject(error); }
       resolve(characters) 
     })
   });

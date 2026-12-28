@@ -100,7 +100,9 @@ function getPlayerIdByName(name) {
   });
 
   inFlight.set(key, promise);
-  promise.finally(() => inFlight.delete(key));
+  // Callers handle a failure on `promise` itself. The empty catch only stops this
+  // side chain from crashing the whole run as an unhandled rejection.
+  promise.catch(() => {}).finally(() => inFlight.delete(key));
 
   return promise;
 }
