@@ -60,6 +60,42 @@ const REGION_CODES = new Set([
 // In-flight cache: prevents concurrent duplicate lookups from all calling addPlayer
 const inFlight = new Map();
 
+// Titles spell tags loosely ("Ending Walker" for "endingwalker"), which used to
+// create a second profile for the same player. Compare letters and digits only.
+// Short tags ("A.K" and "AK") are often different people, so those must match exactly.
+const MIN_LOOSE_LENGTH = 5;
+
+function looseKey(name) {
+  return String(name || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+let looseIndex = null; // promise of a Map: loose name -> player ids
+
+function loadLooseIndex() {
+  if (!looseIndex) {
+    looseIndex = Player.find({}, 'Name').lean().exec().then((players) => {
+      const index = new Map();
+      for (const p of players) {
+        const key = looseKey(p.Name);
+        if (key.length < MIN_LOOSE_LENGTH) continue;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(p._id);
+      }
+      return index;
+    });
+    looseIndex.catch(() => { looseIndex = null; });
+  }
+  return looseIndex;
+}
+
+// Only when exactly one player fits; with two or more, don't guess.
+async function findLoosely(name) {
+  const key = looseKey(name);
+  if (key.length < MIN_LOOSE_LENGTH) return null;
+  const ids = (await loadLooseIndex()).get(key) || [];
+  return ids.length === 1 ? ids[0] : null;
+}
+
 function getPlayerIdByName(name) {
   // Strip team/org prefix: "IBSG | Rookies" → "Rookies"
   if (typeof name === 'string' && name.includes('|')) {
@@ -94,7 +130,7 @@ function getPlayerIdByName(name) {
         return resolve(player[0]._id);
       }
 
-      addPlayer(name).then(resolve).catch(reject);
+      findLoosely(name).then((id) => id || addPlayer(name)).then(resolve).catch(reject);
 
     }).collation({'locale': 'en', 'strength': 2});
   });
@@ -130,6 +166,11 @@ function addPlayer(playerName){
           return;
         }
         newlyAddedPlayers.push(playerName);
+        // Later spellings in this same run should find the new player.
+        const key = looseKey(playerName);
+        if (looseIndex && key.length >= MIN_LOOSE_LENGTH) {
+          looseIndex.then((index) => index.set(key, [...(index.get(key) || []), player._id])).catch(() => {});
+        }
         resolve(player._id)
 
     })
