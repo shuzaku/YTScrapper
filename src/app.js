@@ -49,7 +49,7 @@ if (!process.env.DB_USERNAME || !process.env.DB_PASSWORD) {
 // Build MongoDB connection string from environment variables
 const dbCluster = process.env.DB_CLUSTER || 'cluster0.vdh52.mongodb.net';
 const dbName = process.env.DB_NAME || 'Fighters-Edge';
-var connectionString  = `mongodb+srv://${process.env.DB_USERNAME}:${process.env.DB_PASSWORD}@${dbCluster}/${dbName}?retryWrites=true&w=majority`;
+var connectionString  = `mongodb+srv://${encodeURIComponent(process.env.DB_USERNAME)}:${encodeURIComponent(process.env.DB_PASSWORD)}@${dbCluster}/${dbName}?retryWrites=true&w=majority`;
 var mongoose = require('mongoose');
 
 const app = express()
@@ -71,9 +71,9 @@ process.on('uncaughtException', (error) => {
 
 // MongoDB connection with better error handling
 console.log('Attempting to connect to MongoDB...');
+mongoose.set('strictQuery', false); // same filter behavior as Mongoose 5
+mongoose.set('autoCreate', false); // don't create missing collections on connect
 mongoose.connect(connectionString, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
   serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of 30s
   socketTimeoutMS: 45000, // Close sockets after 45s of inactivity
 }).catch(err => {

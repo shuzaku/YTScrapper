@@ -27,11 +27,11 @@ const globalDryRun = process.argv.includes('--dry');
 
 const dbCluster = process.env.DB_CLUSTER || 'cluster0.vdh52.mongodb.net';
 const dbName = process.env.DB_NAME || 'Fighters-Edge';
-const connectionString = `mongodb+srv://${process.env.DB_USERNAME}:${process.env.DB_PASSWORD}@${dbCluster}/${dbName}?retryWrites=true&w=majority`;
+const connectionString = `mongodb+srv://${encodeURIComponent(process.env.DB_USERNAME)}:${encodeURIComponent(process.env.DB_PASSWORD)}@${dbCluster}/${dbName}?retryWrites=true&w=majority`;
 
+mongoose.set('strictQuery', false); // same filter behavior as Mongoose 5
+mongoose.set('autoCreate', false); // don't create missing collections on connect
 mongoose.connect(connectionString, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
   serverSelectionTimeoutMS: 5000,
   socketTimeoutMS: 45000,
 }).catch(err => {
