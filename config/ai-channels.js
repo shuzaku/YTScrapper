@@ -15,7 +15,9 @@ const aiChannels = [
     id: ObjectId('6a2c093edcace7b8c4de532a'),
     youtubeId: 'UCUULKDufuCn_OSInbqNz50g',
     name: '2XKO Best Replays',
-    gameId: process.env['2XKO_GAME_ID'],
+    // On GitHub, `npm run` goes through a shell that drops names starting with
+    // a digit, so fall back to the name the secret is stored under.
+    gameId: process.env['2XKO_GAME_ID'] || process.env.TWOXKO_GAME_ID,
     channelHint: 'Titles follow: ▰ Player1 (Char1 & Char2) vs Player2 (Char3 & Char4). Each player can use two characters in this tag team game.',
     dryRun: false,
   },
