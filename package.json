@@ -6,7 +6,9 @@
   "scripts": {
     "start": "nodemon src/app.js",
     "ai": "node src/run-ai.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "discover": "node src/run-discover.js",
+    "site-channels": "node src/run-site-channels.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "fighting-games",
