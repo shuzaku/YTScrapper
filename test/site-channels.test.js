@@ -259,7 +259,7 @@ test('replay channels publish known players and hold new ones', async () => {
 test('a replay run that is stopped keeps the titles it has read', async () => {
   const w = world();
   Object.assign(w.channel, { Kind: 'replays', GameId: w.game._id });
-  const videos = Array.from({ length: 25 }, (_, i) => video({ id: `r${i}`, title: 'Alpha (Luke) vs Charlie (Ken)' }));
+  const videos = Array.from({ length: 25 }, (_, i) => video({ id: `r${i}`, title: 'Alpha (Luke) vs Charlie (Ken)', description: '' }));
   const player = (name, character) => [{ name, characters: [character] }];
   const read = (list) => list.map(() => ({ isMatchVideo: true, team1: player('Alpha', 'Luke'), team2: player('Charlie', 'Ken') }));
   let calls = 0;
@@ -271,6 +271,40 @@ test('a replay run that is stopped keeps the titles it has read', async () => {
   await run(w, videos, { parseTitles: async (list) => { asked.push(...list); return read(list); } });
   assert.equal(asked.length, 5);
   assert.equal(w.data.matches.length, 25);
+});
+
+test('a compilation on a replay channel becomes one match per timestamp', async () => {
+  const w = world();
+  Object.assign(w.channel, { Kind: 'replays', GameId: w.game._id });
+  const list = (lines) => lines.join('\n');
+  const videos = [
+    // Character first, with a player named after a character.
+    video({ id: 'swapped', title: 'Luke Gameplay: Top Ranked Matches', seconds: 600,
+      description: list(['00:00 Luke (Alpha) vs Terry (bravokid)', '03:27 Ken (Charlie) vs Luke (Alpha)', '05:01 Luke (Ken) vs Ken (Charlie)']) }),
+    video({ id: 'usual', title: 'Best of the week', seconds: 700,
+      description: list(['0:00 Intro', '0:30 Alpha (Luke) vs Charlie (Ken)', '4:00 Charlie (Ken) vs Bravo Kid (Terry)']) }),
+    video({ id: 'other', title: 'Stream highlights', description: 'Nothing listed' }),
+    video({ id: 'short', title: 'Luke vs Ken', seconds: 20 }),
+  ];
+  const parseTitles = async () => assert.fail('no title needs the AI');
+  const counts = await run(w, videos, { parseTitles });
+  assert.deepEqual([counts.published, counts.held], [4, 1]);
+
+  const { matches, players, characters } = w.data;
+  const shown = (m) => [m.VideoUrl, m.StartTime, m.EndTime, ...[...m.Team1Players, ...m.Team2Players].map((p) =>
+    `${players.find((x) => String(x._id) === String(p.Id)).Name}:${characters.find((x) => String(x._id) === String(p.CharacterIds[0])).Name}`)].join(' ');
+  assert.deepEqual(matches.map(shown), [
+    'swapped 0:00 3:27 Alpha:Luke Bravo Kid:Terry',
+    'swapped 3:27 5:01 Charlie:Ken Alpha:Luke',
+    'usual 0:30 4:00 Alpha:Luke Charlie:Ken',
+    'usual 4:00 11:40 Charlie:Ken Bravo Kid:Terry',
+  ]);
+  const held = w.data['import-videos'][0].Entries[2];
+  assert.deepEqual([held.Team1[0].Name, held.ClipStart, held.ClipEnd], ['Ken', '5:01', '10:00']);
+  assert.deepEqual(w.data.videos.map((v) => v.Url), ['swapped', 'usual'], 'one video each');
+
+  await run(w, videos, { parseTitles });
+  assert.equal(matches.length, 4);
 });
 
 test('replay titles are read through their decoration', () => {

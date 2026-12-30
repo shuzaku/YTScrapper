@@ -6,7 +6,7 @@
 // `import-videos` also remembers which videos were handled.
 
 const { ObjectId } = require('mongodb');
-const { parseVideo, parseReplayTitle, startggSlugs, stageNote } = require('./parse');
+const { parseVideo, parseCompilation, parseReplayTitle, startggSlugs, stageNote } = require('./parse');
 const match = require('./match');
 const { findTournament, nextInSeries, suggestName } = require('./find-tournament');
 const { extrasFor } = require('./extras');
@@ -169,9 +169,22 @@ function createImporter({ db, services, adminId, dryRun = false, log = console.l
 
   // --- Replay channels -------------------------------------------------------
 
-  async function replayVideos(channel, videos, counts) {
+  async function replayVideos(channel, uploads, counts) {
     const gameId = String(channel.GameId);
-    const names = (shared.charactersByGame.get(gameId) || []).map((c) => c.Name);
+    const characters = shared.charactersByGame.get(gameId) || [];
+    const names = characters.map((c) => c.Name);
+    const findCharacter = match.buildCharacterFinder(characters);
+
+    // Compilations list their matches in the description. The rest are one
+    // match each, read from the title.
+    const videos = [];
+    for (const video of uploads) {
+      const clips = parseCompilation(video, (name) => !!findCharacter(name));
+      if (clips.length) {
+        await save({ channel, video, counts, gameId, entries: resolve(clips, null, gameId).map((clip) => toEntry(clip)) });
+      } else if (isReplay(video)) videos.push(video);
+    }
+
     const failures = [];
     for (let i = 0; i < videos.length; i += TITLES_AT_A_TIME) {
       await replayBatch(channel, videos.slice(i, i + TITLES_AT_A_TIME), { gameId, names, failures, counts });
@@ -365,6 +378,7 @@ function createImporter({ db, services, adminId, dryRun = false, log = console.l
       VideoUrl: doc.VideoId,
       GameId: doc.GameId,
       ...teams(entry),
+      ...(entry.ClipStart ? { StartTime: entry.ClipStart, EndTime: entry.ClipEnd } : {}),
       SubmittedBy: id(adminId),
       UpdatedBy: id(adminId),
       PublishedAt: doc.PublishedAt,
@@ -419,7 +433,8 @@ function createImporter({ db, services, adminId, dryRun = false, log = console.l
         const videos = await unseen(uploads.filter(isMontage), { montages: 'VideoUrl' });
         for (const video of videos) await montageVideo(channel, video, counts);
       } else {
-        const videos = await unseen(uploads.filter(isReplay), { videos: 'Url', matches: 'VideoUrl' });
+        const long = uploads.filter((v) => v.seconds >= MIN_REPLAY_SECONDS);
+        const videos = await unseen(long, { videos: 'Url', matches: 'VideoUrl' });
         if (videos.length) await replayVideos(channel, videos, counts);
       }
     } catch (e) {

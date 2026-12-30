@@ -28,13 +28,16 @@ function toStamp(seconds) {
 // "TSM | Punk" -> "Punk"
 const withoutSponsor = (name) => String(name || '').split(/[|｜]/).pop().trim();
 
+const splitCharacters = (text) => text.split(/[,/&+]/).map((c) => c.trim()).filter(Boolean);
+
 function parsePlayer(text) {
   // The closing bracket is sometimes missing: "Kaneandtrench (Yoshimitsu".
   const match = text.trim().replace(/\s+[-–—]\s+(?:top \d+ )?tie-?break(?:er)?$/i, '').match(/^(.+?)\s*[([]([^()[\]]+)[)\]]?\s*$/);
   if (!match) return { name: withoutSponsor(text), characters: [] };
   return {
     name: withoutSponsor(match[1]),
-    characters: match[2].split(/[,/&+]/).map((c) => c.trim()).filter(Boolean),
+    characters: splitCharacters(match[2]),
+    inBrackets: match[2].trim(),
   };
 }
 
@@ -69,6 +72,28 @@ function roundKey(text) {
   if (/\bfinals?\b/.test(t)) return `${side}-final`;
   const round = t.match(/\b(?:round|r) ?(\d+)\b/);
   return round ? `${side}-round-${round[1]}` : null;
+}
+
+// The matches of a replay compilation, or [] if the video isn't one. Some
+// channels write "Ed (Sasamo)", character first. Which way round a video is
+// written is decided by where most of the names `isCharacter` knows are.
+function parseCompilation({ description, seconds }, isCharacter) {
+  const clips = parseDescription(description).filter((c) => !c.round);
+  if (clips.length < 2) return [];
+  const players = clips.flatMap((c) => [...c.team1, ...c.team2]);
+  const outside = players.filter((p) => isCharacter(p.name)).length;
+  const inside = players.filter((p) => p.characters.some(isCharacter)).length;
+  const swap = (team) => team.map((p) => (p.characters.length
+    ? { name: withoutSponsor(p.inBrackets), characters: splitCharacters(p.name) }
+    : p));
+  const tidy = (team) => (outside > inside ? swap(team) : team).map(({ name, characters }) => ({ name, characters }));
+  return clips.map((clip) => ({
+    ...clip,
+    // The site's player needs an end for every clip.
+    clipEnd: clip.clipEnd || toStamp(seconds),
+    team1: tidy(clip.team1),
+    team2: tidy(clip.team2),
+  }));
 }
 
 // Every timestamp ends the clip before it, including "Intro" and "Break".
@@ -149,4 +174,4 @@ function stageNote(title) {
   return top && !/\bpools?\b/i.test(title) ? `Top ${top[1]}` : '';
 }
 
-module.exports = { parseVideo, parseDescription, parseTitle, parseReplayTitle, startggSlugs, roundKey, looseKey, stageNote, withoutSponsor };
+module.exports = { parseVideo, parseDescription, parseCompilation, parseTitle, parseReplayTitle, startggSlugs, roundKey, looseKey, stageNote, withoutSponsor };
