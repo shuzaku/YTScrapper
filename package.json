@@ -8,6 +8,7 @@
     "ai": "node src/run-ai.js",
     "discover": "node src/run-discover.js",
     "site-channels": "node src/run-site-channels.js",
+    "trending": "node src/run-trending.js",
     "test": "node --test test/*.test.js"
   },
   "keywords": [

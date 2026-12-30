@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     # The secrets live in the "schedule" environment, not as repository secrets.
     environment: schedule
-    # The steps below may take 105 minutes together, plus the install.
+    # The steps below may take 110 minutes together, plus the install.
     timeout-minutes: 120
     env:
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
@@ -94,6 +94,12 @@ jobs:
       - name: Import channels added on the site
         if: ${{ !cancelled() && steps.check.outputs.ready == 'true' }}
         run: timeout 20m npm run site-channels
+
+      # Picks the home page's "Trending this week" matches by YouTube views. After
+      # the imports so it sees today's matches; costs about 25 quota units.
+      - name: Update trending matches
+        if: ${{ !cancelled() && steps.check.outputs.ready == 'true' }}
+        run: timeout 5m npm run trending
 
       # Searches YouTube for new channels and videos and puts them on the admin
       # pages. Last, so its searches only use quota the imports left over.
