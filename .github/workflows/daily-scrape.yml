@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # The secrets live in the "schedule" environment, not as repository secrets.
     environment: schedule
-    # The steps below may take 95 minutes together, plus the install.
-    timeout-minutes: 110
+    # The steps below may take 105 minutes together, plus the install.
+    timeout-minutes: 120
     env:
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -89,10 +89,11 @@ jobs:
         run: env "2XKO_GAME_ID=$TWOXKO_GAME_ID" timeout 60m npm run ai
 
       # Channels added on the site under Admin > Import channels. Runs even if a
-      # step above failed; an interrupted run is finished by the next one.
+      # step above failed; an interrupted run is finished by the next one. A newly
+      # added replay channel takes about 2 minutes the first time (50 titles).
       - name: Import channels added on the site
         if: ${{ !cancelled() && steps.check.outputs.ready == 'true' }}
-        run: timeout 10m npm run site-channels
+        run: timeout 20m npm run site-channels
 
       # Searches YouTube for new channels and videos and puts them on the admin
       # pages. Last, so its searches only use quota the imports left over.

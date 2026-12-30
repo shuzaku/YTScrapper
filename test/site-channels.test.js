@@ -256,6 +256,23 @@ test('replay channels publish known players and hold new ones', async () => {
   assert.equal(asked, 3, 'no title is paid for twice');
 });
 
+test('a replay run that is stopped keeps the titles it has read', async () => {
+  const w = world();
+  Object.assign(w.channel, { Kind: 'replays', GameId: w.game._id });
+  const videos = Array.from({ length: 25 }, (_, i) => video({ id: `r${i}`, title: 'Alpha (Luke) vs Charlie (Ken)' }));
+  const player = (name, character) => [{ name, characters: [character] }];
+  const read = (list) => list.map(() => ({ isMatchVideo: true, team1: player('Alpha', 'Luke'), team2: player('Charlie', 'Ken') }));
+  let calls = 0;
+  const stopped = async (list) => { if (++calls === 3) throw new Error('stopped'); return read(list); };
+  await assert.rejects(run(w, videos, { parseTitles: stopped }), /stopped/);
+  assert.equal(w.data.matches.length, 20);
+
+  const asked = [];
+  await run(w, videos, { parseTitles: async (list) => { asked.push(...list); return read(list); } });
+  assert.equal(asked.length, 5);
+  assert.equal(w.data.matches.length, 25);
+});
+
 test('replay titles are read through their decoration', () => {
   const read = (title) => parseReplayTitle(title).flatMap((c) => [...c.team1, ...c.team2].map((p) => `${p.name}:${p.characters.join('+')}`)).join();
   assert.equal(read('SF6 ▰ LESHAR (#2 Ranked Luke) vs XIAOHAI (C.Viper) ▰ High Level'), 'LESHAR:Luke,XIAOHAI:C.Viper');

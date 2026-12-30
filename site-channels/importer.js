@@ -19,6 +19,9 @@ const LOOK_BACK_DAYS = 30;
 // before asking an admin which tournament it is.
 const WAIT_DAYS = 10;
 const MIN_REPLAY_SECONDS = 4 * 60; // leaves out Shorts
+// Titles are read a few at a time and saved in between, so a run that is stopped
+// keeps what it has read.
+const TITLES_AT_A_TIME = 10;
 const MIN_FOUND_MONTAGE_VIEWS = 500;
 const FOUND = 'Found by the YouTube search, on a channel you have not added';
 
@@ -170,6 +173,13 @@ function createImporter({ db, services, adminId, dryRun = false, log = console.l
     const gameId = String(channel.GameId);
     const names = (shared.charactersByGame.get(gameId) || []).map((c) => c.Name);
     const failures = [];
+    for (let i = 0; i < videos.length; i += TITLES_AT_A_TIME) {
+      await replayBatch(channel, videos.slice(i, i + TITLES_AT_A_TIME), { gameId, names, failures, counts });
+    }
+    if (failures.length) throw new Error(`${failures.length} title(s) could not be read: ${failures[0]}`);
+  }
+
+  async function replayBatch(channel, videos, { gameId, names, failures, counts }) {
     const parsed = await services.parseTitles(videos.map((video) => ({
       title: video.title,
       description: video.description,
@@ -188,7 +198,6 @@ function createImporter({ db, services, adminId, dryRun = false, log = console.l
         : [];
       await save({ channel, video, counts, entries, gameId });
     }
-    if (failures.length) throw new Error(`${failures.length} title(s) could not be read: ${failures[0]}`);
   }
 
   // --- Montages --------------------------------------------------------------
