@@ -100,7 +100,9 @@ function buildUserPrompt({ title, description, characterNames, channelHint }) {
   lines.push('');
   lines.push(`Title: ${title}`);
   if (description && description.trim().length > 0) {
-    const truncated = description.length > 600 ? description.slice(0, 600) + '…' : description;
+    // Cut between whole characters: half an emoji makes the request unreadable.
+    const characters = Array.from(description);
+    const truncated = characters.length > 600 ? characters.slice(0, 600).join('') + '…' : description;
     lines.push('');
     lines.push('Description (first 600 chars):');
     lines.push(truncated);
@@ -141,6 +143,7 @@ function callAnthropicOnce(systemPrompt, userPrompt) {
         'anthropic-version': ANTHROPIC_VERSION
       }
     }, (res) => {
+      res.setEncoding('utf8'); // keeps characters that arrive in two pieces whole
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
